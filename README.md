@@ -32,5 +32,5 @@ Minimalist enterprise AI product hub and transformation platform for **Shaw & Go
 
 - Zero-external-dependency automated test runner (works in clean Git checkouts via Node 24 native TypeScript stripping):
   ```bash
-  node --test tests/*.test.mjs
+  node --test tests
   ```
