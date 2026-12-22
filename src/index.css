@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+@keyframes pulseDot {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.sci-dot-1 {
+  animation: pulseDot 1.2s ease-in-out infinite 0s;
+}
+.sci-dot-2 {
+  animation: pulseDot 1.2s ease-in-out infinite 0.22s;
+}
+.sci-dot-3 {
+  animation: pulseDot 1.2s ease-in-out infinite 0.44s;
+}
+
+@keyframes subtleScan {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.scan-bar {
+  animation: subtleScan 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
