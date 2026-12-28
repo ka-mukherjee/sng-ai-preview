@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { ArrowUpRight, Check, Copy, Globe, X } from 'lucide-react';
-import type { ProductItem } from '../data/siteData';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Check, Copy, X } from 'lucide-react';
+import { isValidProductUrl, type ProductItem } from '../data/siteData';
 
 interface ProductRedirectModalProps {
   product: ProductItem | null;
@@ -8,177 +8,107 @@ interface ProductRedirectModalProps {
   onClose: () => void;
 }
 
-export default function ProductRedirectModal({
-  product,
-  isDark,
-  onClose,
-}: ProductRedirectModalProps) {
-  const [customUrl, setCustomUrl] = useState('');
-  const [copied, setCopied] = useState(false);
+function DestinationDialog({ product, isDark, onClose }: ProductRedirectModalProps & { product: ProductItem }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [customUrl, setCustomUrl] = useState(product.externalUrl);
+  const [copyState, setCopyState] = useState<'idle' | 'pending' | 'copied' | 'failed'>('idle');
+  const currentCopy = useRef(0);
+  const activeUrl = customUrl.trim();
+  const valid = isValidProductUrl(activeUrl, product.externalDomain);
 
-  if (!product) return null;
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    const previous = document.activeElement;
+    node.showModal();
+    node.querySelector<HTMLButtonElement>('button')?.focus();
+    return () => {
+      currentCopy.current += 1;
+      node.close();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
 
-  const activeUrl = customUrl.trim() || product.externalUrl;
+  const changeUrl = (value: string) => {
+    currentCopy.current += 1;
+    setCustomUrl(value);
+    setCopyState('idle');
+  };
 
-  const handleCopy = () => {
-    navigator.clipboard?.writeText(activeUrl);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+  const copyDestination = async () => {
+    if (!valid) return;
+    const request = ++currentCopy.current;
+    setCopyState('pending');
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(activeUrl);
+      if (request === currentCopy.current) setCopyState('copied');
+    } catch {
+      if (request === currentCopy.current) setCopyState('failed');
+    }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-lg border p-6 sm:p-8 transition-colors ${
-          isDark
-            ? 'bg-[#0b0b0e] border-white/15 text-zinc-100'
-            : 'bg-white border-zinc-200 text-zinc-900 shadow-xl'
-        }`}
-      >
-        <div className="flex items-start justify-between gap-4">
+    <dialog ref={dialog} className="product-dialog" data-theme={isDark ? 'obsidian' : 'paper'}
+      aria-labelledby="product-title" aria-describedby="product-description"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      onKeyDown={event => {
+        if (event.key !== 'Tab') return;
+        const controls = event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href]');
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}>
+      <div className="dialog-content">
+        <div className="dialog-heading">
           <div>
-            <span
-              className={`font-mono text-[11px] lowercase tracking-[0.15em] ${
-                isDark ? 'text-emerald-400' : 'text-emerald-700'
-              }`}
-            >
-              {product.index} · standalone product redirect
-            </span>
-            <h3 className="mt-1.5 text-xl font-medium tracking-tight">
-              {product.codename}
-            </h3>
-            <p
-              className={`mt-0.5 text-xs ${
-                isDark ? 'text-zinc-400' : 'text-zinc-500'
-              }`}
-            >
-              {product.category}
-            </p>
+            <div className="eyebrow">{product.category}</div>
+            <h2 id="product-title">{product.codename}</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`p-1.5 border transition-colors cursor-pointer ${
-              isDark
-                ? 'border-white/10 text-zinc-400 hover:text-white hover:border-white/25'
-                : 'border-zinc-200 text-zinc-500 hover:text-zinc-900 hover:border-zinc-400'
-            }`}
-            aria-label="Close modal"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <button type="button" className="icon-button" aria-label="Close modal" onClick={onClose}><X size={21} /></button>
         </div>
-
-        <p
-          className={`mt-5 text-sm leading-relaxed ${
-            isDark ? 'text-zinc-300' : 'text-zinc-600'
-          }`}
-        >
-          {product.description}
-        </p>
-
-        <div className="mt-5 space-y-2">
-          {product.capabilities.map((cap) => (
-            <div
-              key={cap}
-              className={`flex items-center gap-2.5 text-xs font-mono ${
-                isDark ? 'text-zinc-400' : 'text-zinc-600'
-              }`}
-            >
-              <span className="h-1 w-1 rounded-full bg-emerald-500 shrink-0" />
-              <span>{cap}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Standalone Product Domain Routing Box */}
-        <div
-          className={`mt-6 border p-4 ${
-            isDark
-              ? 'border-white/10 bg-white/[0.02]'
-              : 'border-zinc-200 bg-zinc-50'
-          }`}
-        >
-          <div className="flex items-center justify-between text-[11px] font-mono lowercase tracking-wider">
-            <span className={isDark ? 'text-zinc-400' : 'text-zinc-500'}>
-              destination product domain
-            </span>
-            <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>
-              hub → spoke redirect
-            </span>
-          </div>
-
-          <div className="mt-2.5 flex items-center gap-2">
-            <Globe
-              className={`h-3.5 w-3.5 shrink-0 ${
-                isDark ? 'text-zinc-500' : 'text-zinc-400'
-              }`}
-            />
-            <input
-              type="text"
-              value={customUrl || product.externalUrl}
-              onChange={(e) => setCustomUrl(e.target.value)}
-              className={`w-full bg-transparent font-mono text-xs focus:outline-none ${
-                isDark ? 'text-zinc-200' : 'text-zinc-800'
-              }`}
-              aria-label="Target standalone product URL"
-            />
-            <button
-              type="button"
-              onClick={handleCopy}
-              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-mono border cursor-pointer ${
-                isDark
-                  ? 'border-white/10 text-zinc-400 hover:text-white'
-                  : 'border-zinc-300 text-zinc-600 hover:text-zinc-900'
-              }`}
-            >
-              {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              {copied ? 'copied' : 'copy'}
+        <p id="product-description">{product.description}</p>
+        <h3>Capabilities</h3>
+        <ul>{product.capabilities.map(capability => <li key={capability}>{capability}</li>)}</ul>
+        <div className="destination">
+          <label htmlFor="product-url">Product URL</label>
+          <div className="destination-input">
+            <input type="url" inputMode="url" spellCheck={false} autoComplete="off" id="product-url"
+              value={customUrl} onChange={event => changeUrl(event.target.value)}
+              aria-invalid={!valid} aria-describedby={valid ? 'product-domain' : 'url-error'} />
+            <button type="button" className="button secondary" onClick={copyDestination} disabled={!valid || copyState === 'pending'}>
+              {copyState === 'copied' ? <Check size={15} /> : <Copy size={15} />} Copy
             </button>
           </div>
-          <p
-            className={`mt-2 text-[11px] leading-normal ${
-              isDark ? 'text-zinc-500' : 'text-zinc-500'
-            }`}
-          >
-            In production on <span className="font-mono">sng-ai</span>,{' '}
-            <span className="font-mono">shawandgoswami.com</span>, and{' '}
-            <span className="font-mono">.in</span>, clicking this product routes
-            visitors directly to its dedicated product website above.
+          {!valid && <p role="alert" id="url-error" className="error">Enter a valid HTTPS URL on {product.externalDomain}.</p>}
+          <div className="destination-meta">
+            <span id="product-domain">{product.externalDomain}</span>
+            {customUrl !== product.externalUrl && <button type="button" onClick={() => changeUrl(product.externalUrl)}>Reset URL</button>}
+          </div>
+          <p role="status" className={copyState === 'failed' ? 'error' : 'copy-feedback'}>
+            {copyState === 'failed' ? 'Could not copy the URL. Select the address and copy it manually.' : copyState === 'copied' ? 'URL copied.' : copyState === 'pending' ? 'Copying…' : ''}
           </p>
         </div>
-
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className={`px-4 py-2 text-xs font-mono lowercase border cursor-pointer ${
-              isDark
-                ? 'border-white/15 text-zinc-300 hover:bg-white/5'
-                : 'border-zinc-300 text-zinc-700 hover:bg-zinc-100'
-            }`}
-          >
-            back to sng.ai
-          </button>
-          <a
-            href={activeUrl}
-            target="_blank"
-            rel="noreferrer"
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-mono lowercase transition-colors ${
-              isDark
-                ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
-                : 'bg-zinc-900 text-white hover:bg-zinc-800'
-            }`}
-          >
-            open {product.externalDomain}
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </a>
+        <div className="dialog-actions">
+          <button type="button" className="button secondary" onClick={onClose}>Back to sng.ai</button>
+          {valid ? (
+            <a href={activeUrl} target="_blank" rel="noopener noreferrer" className="button primary">
+              Open product site <ArrowUpRight size={16} /><span className="sr-only"> in a new tab</span>
+            </a>
+          ) : <button type="button" className="button primary" disabled>Open product site <ArrowUpRight size={16} /></button>}
         </div>
       </div>
-    </div>
+    </dialog>
   );
+}
+
+export default function ProductRedirectModal({ product, isDark, onClose }: ProductRedirectModalProps) {
+  if (!product) return null;
+  return <DestinationDialog key={`${product.id}:${product.externalUrl}`} product={product} isDark={isDark} onClose={onClose} />;
 }

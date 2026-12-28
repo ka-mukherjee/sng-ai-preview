@@ -1,0 +1,58 @@
+name: CI, GitHub Pages & Vercel Auto-Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run automated content & redirect security tests
+        run: node --test
+
+      - name: Typecheck & build production bundle
+        env:
+          GITHUB_PAGES: ${{ github.repository_owner == 'ka-mukherjee' && 'true' || 'false' }}
+        run: pnpm run build
+
+      - name: Publish to GitHub Pages (gh-pages branch)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ka-mukherjee/sng-ai-preview'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+
+      - name: Trigger Vercel Deploy Hook (multi-collaborator auto-deploy)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$DEPLOY_HOOK" ]; then
+            echo "Triggering Vercel production deployment..."
+            curl -fsSL -X POST "$DEPLOY_HOOK"
+          else
+            echo "VERCEL_DEPLOY_HOOK_URL not configured; skipping webhook trigger."
+          fi
